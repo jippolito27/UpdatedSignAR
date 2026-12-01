@@ -8,7 +8,10 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from train_model import SignModel, prepare_video
+try:
+    from .train_model import SignModel, prepare_video
+except ImportError:  # Direct script execution.
+    from train_model import SignModel, prepare_video
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,9 +19,13 @@ STEPS = 48
 
 
 def prepare_v2(path):
+    if hasattr(path, "seek"):
+        path.seek(0)
     # Keep the original baseline features.
     baseline, label = prepare_video(path)
 
+    if hasattr(path, "seek"):
+        path.seek(0)
     with np.load(path, allow_pickle=False) as data:
         hands = data["hands"].copy()
         masks = data["hand_present"].copy()

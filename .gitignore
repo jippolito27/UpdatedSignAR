@@ -16,3 +16,6 @@ features/
 
 # MediaPipe task files — auto-downloaded by hand_tracker.py if missing
 models/
+
+# Personal landmark recordings, feedback and versioned training runs
+personal_training/

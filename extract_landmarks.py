@@ -5,7 +5,6 @@ import math
 import cv2
 import mediapipe as mp
 import numpy as np
-import pandas as pd
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
@@ -13,10 +12,11 @@ from mediapipe.tasks.python import vision
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "ASL_Citizen"
 OUTPUT = ROOT / "features"
-OUTPUT.mkdir(exist_ok=True)
 
 
 def extract_video(video_path):
+    from signer_tracking import SignerTracker
+    tracker = SignerTracker()
     capture = cv2.VideoCapture(str(video_path))
 
     try:
@@ -33,7 +33,7 @@ def extract_video(video_path):
                 delegate=python.BaseOptions.Delegate.CPU
             ),
             running_mode=vision.RunningMode.VIDEO,
-            num_hands=2
+            num_hands=4
         )
 
         pose_options = vision.PoseLandmarkerOptions(
@@ -42,7 +42,7 @@ def extract_video(video_path):
                 delegate=python.BaseOptions.Delegate.CPU
             ),
             running_mode=vision.RunningMode.VIDEO,
-            num_poses=1
+            num_poses=4
         )
 
         hand_frames = []
@@ -66,57 +66,8 @@ def extract_video(video_path):
                     )
                     previous_time = timestamp
 
-                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                    image = mp.Image(
-                        image_format=mp.ImageFormat.SRGB,
-                        data=rgb
-                    )
-
-                    hand_result = hands.detect_for_video(image, timestamp)
-                    pose_result = pose.detect_for_video(image, timestamp)
-
-                    # Slots use MediaPipe's handedness: 0 = Left, 1 = Right.
-                    # Each hand has 21 points with x, y, z coordinates.
-                    hand_points = np.zeros((2, 21, 3), dtype=np.float32)
-                    hand_present = np.zeros(2, dtype=bool)
-                    best_scores = [-1.0, -1.0]
-
-                    for landmarks, categories in zip(
-                        hand_result.hand_landmarks,
-                        hand_result.handedness
-                    ):
-                        if not categories:
-                            continue
-
-                        category = categories[0]
-                        label = category.category_name
-
-                        if label not in ("Left", "Right"):
-                            continue
-
-                        slot = 0 if label == "Left" else 1
-
-                        # If two detections get the same label, keep the
-                        # higher-confidence detection in that slot.
-                        if category.score <= best_scores[slot]:
-                            continue
-
-                        best_scores[slot] = category.score
-                        hand_points[slot] = [
-                            [point.x, point.y, point.z]
-                            for point in landmarks
-                        ]
-                        hand_present[slot] = True
-
-                    # Body: 33 points with x, y, z and visibility.
-                    pose_points = np.zeros((33, 4), dtype=np.float32)
-                    pose_present = bool(pose_result.pose_landmarks)
-
-                    if pose_present:
-                        pose_points[:] = [
-                            [point.x, point.y, point.z, point.visibility]
-                            for point in pose_result.pose_landmarks[0]
-                        ]
+                    hand_points, hand_present, pose_points, pose_present = tracker.extract(
+                        frame, timestamp, hands, pose)
 
                     hand_frames.append(hand_points)
                     hand_masks.append(hand_present)
@@ -141,6 +92,8 @@ def extract_video(video_path):
 
 
 def main():
+    import pandas as pd
+    OUTPUT.mkdir(exist_ok=True)
     tables = {
         split: pd.read_csv(DATA / "splits" / f"{split}.csv")
         for split in ("train", "val", "test")

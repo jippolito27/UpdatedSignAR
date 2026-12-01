@@ -1,5 +1,15 @@
 # SignAR-ML — Windows Setup Guide
 
+**New V3 model, signer-focused capture, online data and live testing:** see [V3 guide](V3.md).
+Run `python signar.py setup`, then `python signar.py live` or
+`python signar.py teach --split train --signer me`.
+
+**Train with your own videos:** see [Training](TRAINING.md).
+Run `python import_videos.py --video /path/to/hello.mp4 --label HELLO --signer me`
+to import a labeled clip and train automatically. Batch CSV imports and camera
+recordings are supported. Training uses the selected model (V3 after setup) and works without the original
+feature dataset; activation requires separate validation clips.
+
 This project was developed on macOS and is being moved to Windows. Follow these
 steps in order to get the environment, data, and models running again.
 
@@ -144,8 +154,11 @@ python webcam_test.py
 - Windows will prompt for camera permission the first time — allow access for
   your terminal/VS Code.
 - If the camera fails to open, try a different index: `python webcam_test.py --camera 1`.
-- Controls: **SPACE** to record a sign, **A/D** to pick the intended word,
-  **Q** to quit. Predictions are logged to `webcam_results.csv`.
+- Predictions update continuously from the camera; no recording button or saved video.
+- Controls: **R** clears the rolling window; **Q** quits. Allow about three seconds
+  of signing context plus consistency checks for a stable result.
+- The display shows the model ID and reviewed training example count. Training
+  updates reload every second. `live_signar.py` opens the same live reader.
 
 ## 8. Run the prediction server demo
 
@@ -153,8 +166,9 @@ python webcam_test.py
 python prediction_server.py
 ```
 
-Loads `trained_model/sign_model.pt` and runs a one-off prediction against a
-sample "HELLO" validation clip to confirm the model loads and infers correctly.
+Opens the live camera and serves current predictions to Unity on port 8000.
+Uses the same personal recognizer as the webcam test, including training updates.
+Run either this server or the webcam test at a time so they do not compete for the camera.
 
 ## Troubleshooting
 
@@ -167,3 +181,32 @@ sample "HELLO" validation clip to confirm the model loads and infers correctly.
   identically on Windows; you never need to edit paths by hand.
 - **Antivirus/SmartScreen flags `.task` model files or `.pt` checkpoints** —
   these are legitimate MediaPipe/PyTorch model files; allow them if prompted.
+
+### Automatic hard-example learning
+
+Saving a confirmed example in `teach_signar.py`, or importing labeled videos,
+automatically trains with refreshed hard-example sampling and aligned time/camera
+augmentation. Candidates activate only after passing separate validation checks.
+`live_signar.py` picks up activated models within one second (unless pinned with
+`--checkpoint`). Training never uses its own unconfirmed guesses as labels.
+See [TRAINING.md](TRAINING.md) for collection commands, validation requirements,
+and how to measure whether accuracy improved.
+
+
+### Personal recognition after saving
+
+Camera tools now share the active recognizer and immediately use reviewed
+`train` recordings as examples, including speed-aligned matching. The webcam
+test no longer silently tests only the old models. Use
+`python teach_signar.py --split train --signer me` to teach, then
+`python webcam_test.py` to test. Validation/test sessions measure performance;
+they do not teach signs. See [TRAINING.md](TRAINING.md#immediate-personal-recognition)
+for behavior, limitations, and measured results.
+
+### Verify that training helps
+
+Run `python evaluate_recognition.py` to compare the base model with the actual
+personal recognizer on separate saved test clips, including example matching.
+Use `--split val` for validation clips. The report shows before/after accuracy
+and per-word counts; uncertain answers count as incorrect. This evaluates
+complete clips, so continuous-camera performance still needs a live check.
