@@ -1,4 +1,6 @@
 # SignAR-ML — Windows Setup Guide
+Train the model: .venv/bin/python signar.py teach --split train --signer me
+Live Camera: .venv/bin/python signar.py live
 
 **New V3 model, signer-focused capture, online data and live testing:** see [V3 guide](V3.md).
 Run `python signar.py setup`, then `python signar.py live` or
